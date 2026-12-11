@@ -30,13 +30,17 @@ automatically. Resales pay the creator a royalty.
 | ERC-2981 royalties, capped fees (10% royalty, 5% platform) | Creators earn on resales; caps are enforced in the contract, not by policy |
 | Per-token approvals, no `setApprovalForAll` from the site | Avoids the wallet-drainer pattern that wallet security scanners flag |
 | Keccak hash of the normalized prompt on-chain | Blocks exact duplicates without revealing the prompt |
+| One site, several networks (Polygon + Base) with a network switch | Buyers pay in the currency they already hold (POL or ETH); one prompt can't be sold on both |
 | AI assist (Claude, structured JSON output) with per-visitor and daily limits | Lowers the effort to list; API key stays server-side, abuse is rate-limited |
 
 **Results**
-- Contracts deployed and **verified on Etherscan**; 11 contract tests and 12 server tests.
+- Contracts deployed and **verified** on Etherscan, Polygonscan (Amoy) and Basescan (Base Sepolia); 11 contract tests and 20 server tests.
 - A scripted **live end-to-end test on Sepolia**: encrypt → IPFS → mint → list → second wallet buys → buyer
   unlocks, seller is locked out → seller withdraws.
-- Network-aware build: the same code runs on Sepolia, Polygon Amoy or Polygon mainnet by configuration.
+- **Multi-network launch rehearsal passed** on Polygon Amoy and Base Sepolia through one server: mint → list → buy →
+  unlock → seller locked out → withdraw on each, and the same prompt is refused on the second network.
+- Found and fixed a copy attack in review: a token pointing at another token's metadata could unlock it. Unlock now
+  checks the on-chain prompt-hash owner, and ciphertext is bound to the network and contract.
 
 **What I'd do next:** threshold encryption (e.g. Lit Protocol) so no single server holds the master key,
 paraphrase detection for duplicates, and an independent contract audit before handling real funds.
@@ -66,6 +70,8 @@ Owner ──signs "unlock #id" message──▶ Server checks signature + ownerO
 
 - The prompt is never on-chain or in public metadata, only its ciphertext and a keccak256 hash.
 - Unlock requires a fresh signed message (5-minute, single-use nonce) **and** `ownerOf(tokenId)` on-chain.
+- Unlock also requires `tokenByPromptHash(hash) == tokenId`, so a token that merely copies another token's `tokenURI` can't unlock it.
+- Ciphertext is bound (AES-GCM associated data) to the prompt hash, chain ID and NFT contract, so metadata copied to another network won't decrypt.
 - The server never fetches arbitrary URLs from token metadata (IPFS or its own files only).
 - Trade-off: the server holds the master key, so it's a trusted party. A decentralized version could use threshold encryption (for example Lit Protocol).
 - The prompt hash blocks exact copies (ignoring whitespace), not paraphrases.
@@ -116,13 +122,24 @@ a second wallet buys, the buyer unlocks the prompt and the seller is locked out,
 Latest live run: [mint](https://sepolia.etherscan.io/tx/0xe42991eadd168ef7e38c574b3adaf0cfa64acc5e3cda1c96923b9612946ec0e4),
 [purchase](https://sepolia.etherscan.io/tx/0x179e80d07bc328ab70fedc07cdf88186ba4148cbe15f1f51e7cc3fedb1b35fcc).
 
-## Going live on Polygon / handing over
+## Test deployments for the Polygon + Base launch (5% platform fee)
+
+| Network | PromptNFT | PromptMarketplace |
+|---|---|---|
+| Polygon Amoy | [0x1Ce65f2E9400bbF22154B8cfAF23eCeD6cDC125A](https://amoy.polygonscan.com/address/0x1Ce65f2E9400bbF22154B8cfAF23eCeD6cDC125A#code) | [0x6BF1B9dE29B2D68167284e5550a71A86572aC390](https://amoy.polygonscan.com/address/0x6BF1B9dE29B2D68167284e5550a71A86572aC390#code) |
+| Base Sepolia | [0xfB36315112a4f8b1104A3309DF435627cD44AACC](https://sepolia.basescan.org/address/0xfB36315112a4f8b1104A3309DF435627cD44AACC#code) | [0x1Ce65f2E9400bbF22154B8cfAF23eCeD6cDC125A](https://sepolia.basescan.org/address/0x1Ce65f2E9400bbF22154B8cfAF23eCeD6cDC125A#code) |
+
+`scripts/rehearsal_testnets.py` runs the full flow on both through one server (`NETWORKS=amoy,baseSepolia`);
+`scripts/e2e_two_networks.py` does the same on two local Hardhat nodes, including the copy attacks.
+
+## Going live on Polygon + Base
 
 - `docs/HANDOVER.md`: operator guide (accounts, Amoy rehearsal, Polygon mainnet deploy, hosting, operations)
 - `docs/LAUNCH_CHECKLIST.md`: tick every box before a real-money deploy
 - `docs/legal/`: draft transfer-of-rights, terms of service and privacy policy (for a lawyer's review)
 - `render.live.yaml`: Render blueprint for the live site (Polygon + Base, one site with a network switch); `render.yaml` stays the Sepolia demo
-- Networks: `sepolia`, `amoy` (Polygon test) and `polygon` (mainnet, protected by `CONFIRM_MAINNET=yes`)
+- Networks: `sepolia`, `amoy` and `baseSepolia` (test), `polygon` and `base` (mainnet, protected by `CONFIRM_MAINNET=yes`).
+  One server runs several with `NETWORKS=polygon,base` (first = default).
 - `web/media/hero.mp4` (optional): drop in an AI-generated loop video and it plays in the hero
 
 ## Hosting
@@ -132,7 +149,8 @@ Latest live run: [mint](https://sepolia.etherscan.io/tx/0xe42991eadd168ef7e38c57
 
 ## Status
 
-Testnet only. No real funds.
+Testnet only. No real funds. A Polygon + Base launch is prepared and rehearsed on test networks; real-money
+deployment waits on final legal checks.
 
 ## License
 

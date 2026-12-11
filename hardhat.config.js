@@ -21,6 +21,10 @@ for (const [name, cfg] of Object.entries({
   baseSepolia: net(BASE_SEPOLIA_RPC_URL, 84532), // Base test network: rehearse here first
   base: net(BASE_RPC_URL, 8453), // Base mainnet: REAL money
 })) if (cfg) networks[name] = cfg;
+// Polygon networks reject low tips (Amoy wants ~30 gwei): GAS_PRICE_GWEI=60 sets a fixed price.
+if (process.env.GAS_PRICE_GWEI) {
+  for (const n of ["amoy", "polygon"]) if (networks[n]) networks[n].gasPrice = Math.round(Number(process.env.GAS_PRICE_GWEI) * 1e9);
+}
 
 /** @type import('hardhat/config').HardhatUserConfig */
 module.exports = {
