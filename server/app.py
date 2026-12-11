@@ -39,22 +39,45 @@ NETWORKS = {
              "explorer": "https://amoy.polygonscan.com", "publicRpc": "https://rpc-amoy.polygon.technology"},
     "polygon": {"chainName": "Polygon", "currency": "POL", "testnet": False,
                 "explorer": "https://polygonscan.com", "publicRpc": "https://polygon-rpc.com"},
+    "baseSepolia": {"chainName": "Base Sepolia", "currency": "ETH", "testnet": True,
+                    "explorer": "https://sepolia.basescan.org", "publicRpc": "https://sepolia.base.org"},
+    "base": {"chainName": "Base", "currency": "ETH", "testnet": False,
+             "explorer": "https://basescan.org", "publicRpc": "https://mainnet.base.org"},
 }
+ZERO_ADDRESS = "0x0000000000000000000000000000000000000000"
 
 
 class Settings:
+    """NETWORKS=polygon,base runs one site on several networks (the first is the default).
+    NETWORK=sepolia (single network) still works as before.
+    Per-network settings: RPC_URL_<NAME> (private, server only) and PUBLIC_RPC_URL_<NAME> (sent to
+    browsers; never put an API key in it). <NAME> is the network name in capitals, e.g. RPC_URL_POLYGON.
+    The default network also falls back to plain RPC_URL / PUBLIC_RPC_URL."""
+
     def __init__(self):
         self.master_key = crypto_box.load_master_key(os.environ["MASTER_KEY"])
-        self.rpc_url = os.getenv("RPC_URL", "http://127.0.0.1:8545")
-        # Read-only RPC given to browsers so people can browse without a wallet.
-        # Use a public endpoint here, never one containing a private API key.
-        self.network = os.getenv("NETWORK", "localhost")
-        self.public_rpc_url = (os.getenv("PUBLIC_RPC_URL")
-                               or NETWORKS.get(self.network, {}).get("publicRpc") or self.rpc_url)
+        names = [n.strip() for n in os.getenv("NETWORKS", "").split(",") if n.strip()]
+        self.networks = names or [os.getenv("NETWORK", "localhost")]
+        self.network = self.networks[0]  # default network
         self.public_base_url = os.getenv("PUBLIC_BASE_URL", "http://127.0.0.1:8000")
         self.pinata_jwt = os.getenv("PINATA_JWT", "")
         self.storage_dir = Path(os.getenv("STORAGE_DIR", ROOT / "server" / "storage"))
-        self.deployment_file = Path(os.getenv("DEPLOYMENT_FILE", ROOT / "deployments" / f"{self.network}.json"))
+        self.rpc_urls, self.public_rpc_urls, self.deployment_files = {}, {}, {}
+        for name in self.networks:
+            up, default = name.upper(), name == self.network
+            known = NETWORKS.get(name, {}).get("publicRpc")
+            rpc = os.getenv(f"RPC_URL_{up}") or (os.getenv("RPC_URL") if default else None) or known \
+                or "http://127.0.0.1:8545"
+            # Read-only RPC given to browsers so people can browse without a wallet.
+            self.public_rpc_urls[name] = (os.getenv(f"PUBLIC_RPC_URL_{up}")
+                                          or (os.getenv("PUBLIC_RPC_URL") if default else None) or known or rpc)
+            self.rpc_urls[name] = rpc
+            single = len(self.networks) == 1 and os.getenv("DEPLOYMENT_FILE")
+            self.deployment_files[name] = Path(single or ROOT / "deployments" / f"{name}.json")
+        # Kept for older callers/tests that expect one network.
+        self.rpc_url = self.rpc_urls[self.network]
+        self.public_rpc_url = self.public_rpc_urls[self.network]
+        self.deployment_file = self.deployment_files[self.network]
 
 
 class Chain:
@@ -82,6 +105,7 @@ class PrepareRequest(BaseModel):
     sample_output: str = Field(min_length=1, max_length=2000)
     prompt: str = Field(min_length=20, max_length=8000)
     creator: str
+    network: Optional[str] = Field(default=None, max_length=40)
 
 
 class AssistRequest(BaseModel):
@@ -94,6 +118,7 @@ class UnlockRequest(BaseModel):
     token_id: int = Field(ge=1)
     address: str
     signature: str
+    network: Optional[str] = Field(default=None, max_length=40)
 
 
 def unlock_message(token_id: int, address: str, nonce: str, issued: int, domain: str = "localhost",
@@ -115,37 +140,64 @@ def unlock_message(token_id: int, address: str, nonce: str, issued: int, domain:
 
 
 def create_app(settings: Optional[Settings] = None, chain=None, storage: Optional[Storage] = None,
-               assistant: Optional[Assistant] = None) -> FastAPI:
+               assistant: Optional[Assistant] = None, chains: Optional[Dict[str, object]] = None) -> FastAPI:
     settings = settings or Settings()
     assistant = assistant or Assistant()
-    deployment = None
-    if settings.deployment_file.exists():
-        deployment = json.loads(settings.deployment_file.read_text())
-    if chain is None and deployment:
-        chain = Chain(settings.rpc_url, deployment)
+    deployments: Dict[str, dict] = {}
+    for name, f in settings.deployment_files.items():
+        if f.exists():
+            deployments[name] = json.loads(f.read_text())
+    chains = dict(chains or {})
+    if chain is not None:
+        chains.setdefault(settings.network, chain)
+    for name, dep in deployments.items():
+        if name not in chains:
+            chains[name] = Chain(settings.rpc_urls[name], dep)
     storage = storage or Storage(settings.storage_dir, settings.public_base_url, settings.pinata_jwt)
-    nonces: Dict[Tuple[int, str], Tuple[str, int]] = {}  # (token, address) -> (exact message, issued)
+    # (network, token, address) -> (exact message, issued)
+    nonces: Dict[Tuple[str, int, str], Tuple[str, int]] = {}
 
     app = FastAPI(title="Vaulted")
 
-    def need_chain():
-        if chain is None:
-            raise HTTPException(503, "Contracts not deployed for this network yet")
-        return chain
+    def pick(network: Optional[str]) -> str:
+        name = network or settings.network
+        if name not in settings.networks:
+            raise HTTPException(400, f"Unknown network: {name}")
+        return name
+
+    def need_chain(name: str):
+        if name not in chains:
+            raise HTTPException(503, f"Contracts not deployed on {name} yet")
+        return chains[name]
+
+    def chain_facts(name: str) -> Tuple[int, str]:
+        dep = deployments.get(name, {})
+        return int(dep.get("chainId", 1)), dep.get("promptNFT", ZERO_ADDRESS)
+
+    def public_network(name: str) -> dict:
+        dep = deployments[name]
+        return {
+            "network": dep["network"],
+            "chainId": dep["chainId"],
+            "promptNFT": dep["promptNFT"],
+            "marketplace": dep["marketplace"],
+            "abi": dep["abi"],
+            "rpcUrl": settings.public_rpc_urls[name],
+            **{k: v for k, v in NETWORKS.get(name, NETWORKS["localhost"]).items() if k != "publicRpc"},
+        }
 
     @app.get("/api/config")
     def config():
-        if not deployment:
+        live = [n for n in settings.networks if n in deployments]
+        if not live:
             raise HTTPException(503, "Contracts not deployed for this network yet")
+        default = settings.network if settings.network in deployments else live[0]
         return {
-            "network": deployment["network"],
-            "chainId": deployment["chainId"],
-            "promptNFT": deployment["promptNFT"],
-            "marketplace": deployment["marketplace"],
-            "abi": deployment["abi"],
+            # Top-level fields describe the default network (older pages read these).
+            **public_network(default),
+            "defaultNetwork": default,
+            "networks": [public_network(n) for n in live],
             "storage": storage.mode,
-            "rpcUrl": settings.public_rpc_url,
-            **{k: v for k, v in NETWORKS.get(deployment["network"], NETWORKS["localhost"]).items() if k != "publicRpc"},
             "assist": assistant.enabled,
             # Public WalletConnect (Reown Cloud) project ID; enables "Connect with QR code". Not a secret.
             "walletConnectProjectId": os.getenv("WALLETCONNECT_PROJECT_ID", "").strip(),
@@ -172,11 +224,20 @@ def create_app(settings: Optional[Settings] = None, chain=None, storage: Optiona
     def prepare(req: PrepareRequest):
         if not Web3.is_address(req.creator):
             raise HTTPException(400, "Invalid creator address")
+        name = pick(req.network)
+        need_chain(name)
         phash = crypto_box.prompt_hash(req.prompt)
-        existing = need_chain().token_by_hash(phash)
-        if existing:
-            raise HTTPException(409, f"This prompt is already minted as token #{existing}")
-        box = crypto_box.encrypt_prompt(crypto_box.normalize_prompt(req.prompt), settings.master_key, phash)
+        # One prompt, one NFT, across every network this site runs on.
+        for other, c in chains.items():
+            try:
+                existing = c.token_by_hash(phash)
+            except Exception:
+                raise HTTPException(503, f"Could not check {other} for duplicates. Try again in a minute.")
+            if existing:
+                raise HTTPException(409, f"This prompt is already minted as token #{existing} on {other}")
+        chain_id, nft_addr = chain_facts(name)
+        box = crypto_box.encrypt_prompt(crypto_box.normalize_prompt(req.prompt), settings.master_key,
+                                        crypto_box.binding(phash, chain_id, nft_addr))
         metadata = {
             "name": req.title,
             "description": req.description,
@@ -188,31 +249,35 @@ def create_app(settings: Optional[Settings] = None, chain=None, storage: Optiona
             "sample_output": req.sample_output,
             "creator": Web3.to_checksum_address(req.creator),
             "prompt_hash": phash,
+            "chain_id": chain_id,
+            "contract": nft_addr,
             "encrypted_prompt": box,
         }
         uri = storage.put_json(metadata, f"prompt-{phash[:10]}")
-        return {"tokenURI": uri, "promptHash": phash}
+        return {"tokenURI": uri, "promptHash": phash, "network": name}
 
     @app.get("/api/nonce")
-    def nonce(token_id: int, address: str, request: Request):
+    def nonce(token_id: int, address: str, request: Request, network: Optional[str] = None):
         if not Web3.is_address(address):
             raise HTTPException(400, "Invalid address")
+        name = pick(network)
         addr = Web3.to_checksum_address(address)
         n, issued = secrets.token_hex(16), int(time.time())
         # Bind the message to the host the visitor actually sees, so the wallet's domain check passes.
         host = request.headers.get("x-forwarded-host") or request.headers.get("host") or "localhost"
         scheme = request.headers.get("x-forwarded-proto") or request.url.scheme
         msg = unlock_message(token_id, addr, n, issued, host.split(",")[0].strip(), scheme.split(",")[0].strip(),
-                             int(deployment["chainId"]) if deployment else 1)
-        nonces[(token_id, addr)] = (msg, issued)
+                             chain_facts(name)[0])
+        nonces[(name, token_id, addr)] = (msg, issued)
         return {"message": msg}
 
     @app.post("/api/unlock")
     def unlock(req: UnlockRequest):
         if not Web3.is_address(req.address):
             raise HTTPException(400, "Invalid address")
+        name = pick(req.network)
         addr = Web3.to_checksum_address(req.address)
-        entry = nonces.pop((req.token_id, addr), None)  # single use
+        entry = nonces.pop((name, req.token_id, addr), None)  # single use
         if not entry or time.time() - entry[1] > NONCE_TTL:
             raise HTTPException(401, "Unlock request expired. Try again.")
         msg = entry[0]
@@ -222,7 +287,7 @@ def create_app(settings: Optional[Settings] = None, chain=None, storage: Optiona
             raise HTTPException(401, "Bad signature")
         if signer != addr:
             raise HTTPException(401, "Signature does not match wallet")
-        c = need_chain()
+        c = need_chain(name)
         try:
             owner = c.owner_of(req.token_id)
         except Exception:
@@ -231,10 +296,29 @@ def create_app(settings: Optional[Settings] = None, chain=None, storage: Optiona
             raise HTTPException(403, "Only the current owner can unlock this prompt")
         try:
             meta = storage.fetch(c.token_uri(req.token_id))
-            prompt = crypto_box.decrypt_prompt(meta["encrypted_prompt"], settings.master_key, meta["prompt_hash"])
+            phash, box = meta["prompt_hash"], meta["encrypted_prompt"]
+        except Exception:
+            raise HTTPException(500, "Could not read this prompt's metadata")
+        # The contract records which token owns each prompt hash. A token that merely points at
+        # someone else's metadata (copied tokenURI) is not that token, so it can't unlock it.
+        try:
+            original = c.token_by_hash(phash)
+        except Exception:
+            raise HTTPException(503, "Could not verify this prompt on-chain. Try again in a minute.")
+        if int(original) != req.token_id:
+            raise HTTPException(403, "This token is a copy; the prompt belongs to another token")
+        if box.get("v") == 1:
+            # Old prompts (before network binding) only unlock on the site's original network.
+            if name != settings.network:
+                raise HTTPException(403, "This prompt can only be unlocked on its original network")
+            aad = phash
+        else:
+            aad = crypto_box.binding(phash, *chain_facts(name))
+        try:
+            prompt = crypto_box.decrypt_prompt(box, settings.master_key, aad)
         except Exception:
             raise HTTPException(500, "Could not decrypt this prompt")
-        return {"token_id": req.token_id, "prompt": prompt}
+        return {"token_id": req.token_id, "prompt": prompt, "network": name}
 
     @app.get("/files/{file_id}")
     def files(file_id: str):

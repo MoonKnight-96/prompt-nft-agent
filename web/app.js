@@ -40,11 +40,16 @@ async function init() {
   $("copyPrompt").addEventListener("click", () => navigator.clipboard.writeText($("unlockText").textContent));
 
   try {
-    state.cfg = await api("/api/config");
+    const cfg = await api("/api/config");
+    state.nets = cfg.networks || [cfg];
+    const want = chosenNetwork();
+    const net = state.nets.find((n) => n.network === want) || state.nets.find((n) => n.network === cfg.defaultNetwork) || state.nets[0];
+    state.cfg = { ...cfg, ...net };
   } catch (e) {
     banner("Contracts are not deployed yet. Run the deploy script first.");
     return;
   }
+  renderNetSwitch();
   const cur = cfgCurrency();
   $("netName").textContent = `${state.cfg.chainName || state.cfg.network} (chain ${state.cfg.chainId})`;
   document.querySelectorAll(".cur").forEach((n) => (n.textContent = cur));
@@ -79,7 +84,12 @@ async function init() {
   if (state.wallet) {
     state.provider = new ethers.BrowserProvider(state.wallet);
     state.wallet.on?.("accountsChanged", () => location.reload());
-    state.wallet.on?.("chainChanged", () => location.reload());
+    state.wallet.on?.("chainChanged", (hex) => {
+      // If the visitor switched their wallet to another network we support, follow it.
+      const other = state.nets.find((n) => n.chainId === Number(hex));
+      if (other) rememberNetwork(other.network);
+      location.reload();
+    });
     state.wallet.request({ method: "eth_accounts" })
       .then((accts) => (accts.length ? connect().then(loadMarket) : null))
       .catch((e) => console.warn("Wallet not ready:", e));
@@ -122,7 +132,7 @@ async function connect() {
           await state.wallet.request({ method: "wallet_switchEthereumChain", params: [{ chainId: hexId }] });
         } catch (err) {
           if (err && err.code === 4902 && state.cfg.explorer) {
-            // MetaMask doesn't know this chain yet (common for Polygon): offer to add it.
+            // MetaMask doesn't know this chain yet (common for Polygon and Base): offer to add it.
             await state.wallet.request({ method: "wallet_addEthereumChain", params: [{
               chainId: hexId, chainName: state.cfg.chainName,
               nativeCurrency: { name: cfgCurrency(), symbol: cfgCurrency(), decimals: 18 },
@@ -240,7 +250,7 @@ async function onCreate(ev) {
     say("Encrypting prompt and saving metadata…");
     const prep = await api("/api/prepare", { method: "POST", body: JSON.stringify({
       title: f.title, description: f.description, model: f.model, category: f.category,
-      sample_output: f.sample_output, prompt: f.prompt, creator: state.account,
+      sample_output: f.sample_output, prompt: f.prompt, creator: state.account, network: state.cfg.network,
     }) });
     say("Confirm the mint in MetaMask…");
     const royaltyBps = Math.round(Number(f.royalty || 0) * 100);
@@ -327,9 +337,10 @@ async function onWithdraw() {
 
 async function onUnlock(t) {
   try {
-    const { message } = await api(`/api/nonce?token_id=${t.id}&address=${state.account}`);
+    const q = new URLSearchParams({ token_id: t.id, address: state.account, network: state.cfg.network });
+    const { message } = await api(`/api/nonce?${q}`);
     const signature = await state.signer.signMessage(message);
-    const res = await api("/api/unlock", { method: "POST", body: JSON.stringify({ token_id: t.id, address: state.account, signature }) });
+    const res = await api("/api/unlock", { method: "POST", body: JSON.stringify({ token_id: t.id, address: state.account, signature, network: state.cfg.network }) });
     $("unlockTitle").textContent = t.meta.name || `Prompt #${t.id}`;
     $("unlockText").textContent = res.prompt;
     $("unlockDialog").showModal();
@@ -337,6 +348,38 @@ async function onUnlock(t) {
 }
 
 function alertMsg(m) { banner(m); window.scrollTo({ top: 0, behavior: "smooth" }); }
+
+// ---------- network switch (one site, several networks) ----------
+const NET_KEY = "vaulted.network";
+function chosenNetwork() {
+  const fromUrl = new URLSearchParams(location.search).get("network");
+  if (fromUrl) return fromUrl;
+  try { return localStorage.getItem(NET_KEY); } catch { return null; }
+}
+function rememberNetwork(name) {
+  try { localStorage.setItem(NET_KEY, name); } catch { /* private mode: fine */ }
+}
+function switchNetwork(name) {
+  if (name === state.cfg.network) return;
+  rememberNetwork(name);
+  const url = new URL(location.href);
+  url.searchParams.set("network", name);
+  location.href = url.toString(); // reload: every contract, price and listing changes with the network
+}
+function renderNetSwitch() {
+  const box = $("netSwitch");
+  if (!box || state.nets.length < 2) return;
+  box.replaceChildren(...state.nets.map((n) => el("button", {
+    class: n.network === state.cfg.network ? "active" : "",
+    title: `${n.chainName}: prices in ${n.currency}`,
+    "aria-pressed": String(n.network === state.cfg.network),
+    onclick: () => switchNetwork(n.network),
+  }, n.chainName.replace(/ Sepolia| Amoy/, "") + (n.testnet ? " (test)" : ""))));
+  box.classList.remove("hidden");
+  const others = state.nets.filter((n) => n.network !== state.cfg.network).map((n) => n.chainName).join(", ");
+  $("netHint").textContent = `Showing ${state.cfg.chainName} only. Prompts on ${others} are listed there: use the switch at the top.`;
+  $("netHint").classList.remove("hidden");
+}
 
 init();
 
@@ -388,7 +431,8 @@ function focusCard(id) {
 function focusFromHash() { const m = location.hash.match(/^#prompt-(\d+)$/); if (m) setTimeout(() => focusCard(m[1]), 300); }
 
 async function sharePrompt(t) {
-  const url = `${location.origin}/#prompt-${t.id}`;
+  const net = state.nets && state.nets.length > 1 ? `?network=${encodeURIComponent(state.cfg.network)}` : "";
+  const url = `${location.origin}/${net}#prompt-${t.id}`;
   const text = `${t.meta.name || "AI prompt"} on Vaulted`;
   try {
     if (navigator.share) await navigator.share({ title: text, url });

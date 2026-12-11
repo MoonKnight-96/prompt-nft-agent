@@ -121,7 +121,7 @@ Latest live run: [mint](https://sepolia.etherscan.io/tx/0xe42991eadd168ef7e38c57
 - `docs/HANDOVER.md`: operator guide (accounts, Amoy rehearsal, Polygon mainnet deploy, hosting, operations)
 - `docs/LAUNCH_CHECKLIST.md`: tick every box before a real-money deploy
 - `docs/legal/`: draft transfer-of-rights, terms of service and privacy policy (for a lawyer's review)
-- `render.polygon.yaml`: Render blueprint for the live Polygon site; `render.yaml` stays the Sepolia demo
+- `render.live.yaml`: Render blueprint for the live site (Polygon + Base, one site with a network switch); `render.yaml` stays the Sepolia demo
 - Networks: `sepolia`, `amoy` (Polygon test) and `polygon` (mainnet, protected by `CONFIRM_MAINNET=yes`)
 - `web/media/hero.mp4` (optional): drop in an AI-generated loop video and it plays in the hero
 

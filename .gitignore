@@ -9,5 +9,6 @@ server/storage/
 __pycache__/
 .pytest_cache/
 deployments/localhost.json
+deployments/localhost2.json
 deployments/hardhat.json
 .DS_Store

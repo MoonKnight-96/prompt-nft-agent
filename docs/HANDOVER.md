@@ -112,7 +112,7 @@ Complete `docs/LAUNCH_CHECKLIST.md` first.
 5. **Remove `DEPLOYER_PRIVATE_KEY` from `.env`** after deploying, and set `CONFIRM_MAINNET=` back to blank.
 
 ### Hosting on Render
-1. Render → New → Blueprint → choose your repo → select **`render.polygon.yaml`**.
+1. Render → New → Blueprint → choose your repo → select **`render.live.yaml`**.
 2. Fill in the secret values: `MASTER_KEY`, `RPC_URL` (your Polygon URL), `PINATA_JWT`,
    `PUBLIC_BASE_URL` (your domain, e.g. `https://www.yourbrand.com`), `ANTHROPIC_API_KEY` (optional),
    `OPERATOR_NAME`, `OPERATOR_TERMS_URL`, `OPERATOR_CONTACT`.

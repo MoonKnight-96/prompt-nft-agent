@@ -1,0 +1,43 @@
+# Render Blueprint for the LIVE Vaulted marketplace on Polygon + Base (one site, network switch).
+# The Sepolia portfolio demo keeps using render.yaml. Secrets (sync: false) are entered in the Render dashboard.
+services:
+  - type: web
+    name: vaulted-live
+    runtime: python
+    plan: starter            # paid plan: no sleeping
+    buildCommand: pip install -r server/requirements.txt
+    startCommand: cd server && uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/config
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: NETWORKS            # first = default network shown to visitors
+        value: polygon,base
+      - key: PUBLIC_RPC_URL_POLYGON
+        value: https://polygon-rpc.com
+      - key: PUBLIC_RPC_URL_BASE
+        value: https://mainnet.base.org
+      - key: RPC_URL_POLYGON     # Alchemy Polygon mainnet URL (private)
+        sync: false
+      - key: RPC_URL_BASE        # Alchemy Base mainnet URL (private)
+        sync: false
+      - key: MASTER_KEY          # NEW key for the live site, never the demo's; back it up offline
+        sync: false
+      - key: PINATA_JWT
+        sync: false
+      - key: PUBLIC_BASE_URL     # https://vaultedprompt.com
+        sync: false
+      - key: ANTHROPIC_API_KEY   # optional: hides AI assist if blank; set a monthly spend limit
+        sync: false
+      - key: OPERATOR_NAME
+        sync: false
+      - key: OPERATOR_TERMS_URL
+        sync: false
+      - key: OPERATOR_CONTACT
+        sync: false
+      - key: WALLETCONNECT_PROJECT_ID   # public ID from cloud.reown.com; enables QR connect (Safari, phones)
+        sync: false
+      - key: ASSIST_PER_HOUR
+        value: "5"
+      - key: ASSIST_PER_DAY
+        value: "100"

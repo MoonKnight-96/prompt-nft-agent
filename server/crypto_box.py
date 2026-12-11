@@ -12,7 +12,8 @@ import re
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from eth_utils import keccak
 
-VERSION = 1
+VERSION = 2  # v2 binds the ciphertext to one network + contract; v1 (hash only) is still readable
+SUPPORTED_VERSIONS = (1, 2)
 
 
 def b64e(b: bytes) -> str:
@@ -43,9 +44,15 @@ def new_master_key() -> str:
     return b64e(AESGCM.generate_key(bit_length=256))
 
 
+def binding(prompt_hash_hex: str, chain_id: int, nft_address: str) -> str:
+    """Associated data for v2 boxes: the prompt hash plus the network and NFT contract.
+    A copy of the metadata minted on another network (or another contract) won't decrypt."""
+    return f"{prompt_hash_hex.lower()}|{int(chain_id)}|{nft_address.lower()}"
+
+
 def encrypt_prompt(prompt: str, master_key: bytes, token_binding: str) -> dict:
-    """token_binding (the prompt hash) is used as associated data so a
-    ciphertext can't be swapped into another token's metadata."""
+    """token_binding is used as associated data so a ciphertext can't be swapped
+    into another token's metadata. New prompts use binding(hash, chain, contract)."""
     data_key = AESGCM.generate_key(bit_length=256)
     iv = os.urandom(12)
     ct = AESGCM(data_key).encrypt(iv, prompt.encode(), token_binding.encode())
@@ -62,7 +69,7 @@ def encrypt_prompt(prompt: str, master_key: bytes, token_binding: str) -> dict:
 
 
 def decrypt_prompt(box: dict, master_key: bytes, token_binding: str) -> str:
-    if box.get("v") != VERSION:
+    if box.get("v") not in SUPPORTED_VERSIONS:
         raise ValueError("unsupported encryption version")
     data_key = AESGCM(master_key).decrypt(b64d(box["wrap_iv"]), b64d(box["wrapped_key"]), token_binding.encode())
     return AESGCM(data_key).decrypt(b64d(box["iv"]), b64d(box["ct"]), token_binding.encode()).decode()

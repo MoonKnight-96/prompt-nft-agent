@@ -66,6 +66,10 @@ button.primary:hover:not(:disabled) { background-position: 100% 0; box-shadow: 0
 .tab { border-color: transparent; color: var(--muted); }
 .tab.active { color: var(--text); background: var(--card); border-color: var(--line-strong); }
 #connect { font-variant-numeric: tabular-nums; }
+.net-switch { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--card); }
+.net-switch button { border: 0; border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--muted); background: transparent; }
+.net-switch button.active { color: var(--accent-text); background: var(--accent); }
+.net-hint { margin: -6px 0 14px; }
 
 /* layout */
 main { max-width: 1440px; margin: 0 auto; padding: 8px 16px 40px; }

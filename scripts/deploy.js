@@ -11,7 +11,7 @@ async function main() {
   console.log(`Network: ${network.name}  Deployer: ${deployer.address}`);
 
   // Safety lock for networks that use real money.
-  const MAINNETS = ["polygon", "mainnet"];
+  const MAINNETS = ["polygon", "base", "mainnet"];
   if (MAINNETS.includes(network.name)) {
     if (process.env.CONFIRM_MAINNET !== "yes") {
       throw new Error(`Refusing to deploy to ${network.name} (real money). Re-run with CONFIRM_MAINNET=yes after the launch checklist.`);
