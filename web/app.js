@@ -56,7 +56,7 @@ async function init() {
   if (state.cfg.operator) {
     // Operator-branded footer (set OPERATOR_NAME / OPERATOR_TERMS_URL / OPERATOR_CONTACT on the server).
     const parts = [el("span", {}, `Operated by ${state.cfg.operator.name}`)];
-    if (state.cfg.operator.termsUrl) parts.push(" · ", el("a", { href: state.cfg.operator.termsUrl, target: "_blank", rel: "noopener" }, "Terms & privacy"));
+    parts.push(" · ", el("a", { href: state.cfg.operator.termsUrl || "/terms" }, "Terms"), " · ", el("a", { href: "/privacy" }, "Privacy"));
     if (state.cfg.operator.contact) parts.push(" · ", el("span", {}, `Contact: ${state.cfg.operator.contact}`));
     if (state.cfg.explorer) parts.push(" · ", el("a", { href: `${state.cfg.explorer}/address/${state.cfg.marketplace}`, target: "_blank", rel: "noopener" }, "Contracts"));
     $("footerMeta").replaceChildren(...parts);

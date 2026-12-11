@@ -203,3 +203,12 @@ body { overflow-x: hidden; }
 @media (min-width: 1600px) { .grid { grid-template-columns: repeat(4, 1fr); } }
 .hero > .pill { align-self: center; }
 .hero .stats, .hero .features { width: 100%; }
+
+/* Terms and privacy pages */
+.legal { max-width: 760px; margin: 0 auto; padding: 40px 20px 64px; line-height: 1.65; }
+.legal h1 { font-family: "Space Grotesk", Inter, sans-serif; font-size: 34px; margin: 12px 0 4px; }
+.legal h2 { font-size: 19px; margin: 28px 0 6px; }
+.legal ul { padding-left: 20px; }
+.legal .muted { color: var(--muted); }
+.legal a { color: var(--accent2); }
+.legal-banner { border: 1px solid var(--warn); color: var(--warn); border-radius: 12px; padding: 10px 14px; }

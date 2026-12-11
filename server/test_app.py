@@ -215,3 +215,10 @@ def test_old_v1_prompts_still_unlock_on_original_network(env):
     target = next(p for p in Settings().storage_dir.rglob("*") if p.is_file() and file_id in p.name)
     target.write_text(json.dumps(meta))
     assert sign_unlock(client, ALICE).status_code == 200
+
+
+def test_terms_and_privacy_pages_are_served(env):
+    client, _ = env
+    for path, title in (("/terms", "Terms of Service"), ("/privacy", "Privacy Policy")):
+        r = client.get(path)
+        assert r.status_code == 200 and title in r.text

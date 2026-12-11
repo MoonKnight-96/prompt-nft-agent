@@ -335,6 +335,14 @@ def create_app(settings: Optional[Settings] = None, chain=None, storage: Optiona
         def index():
             return FileResponse(web_dir / "index.html")
 
+        @app.get("/terms")
+        def terms():
+            return FileResponse(web_dir / "terms.html")
+
+        @app.get("/privacy")
+        def privacy():
+            return FileResponse(web_dir / "privacy.html")
+
     return app
 
 

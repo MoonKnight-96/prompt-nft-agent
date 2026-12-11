@@ -34,7 +34,7 @@ automatically. Resales pay the creator a royalty.
 | AI assist (Claude, structured JSON output) with per-visitor and daily limits | Lowers the effort to list; API key stays server-side, abuse is rate-limited |
 
 **Results**
-- Contracts deployed and **verified** on Etherscan, Polygonscan (Amoy) and Basescan (Base Sepolia); 11 contract tests and 20 server tests.
+- Contracts deployed and **verified** on Etherscan, Polygonscan (Amoy) and Basescan (Base Sepolia); 11 contract tests and 21 server tests.
 - A scripted **live end-to-end test on Sepolia**: encrypt → IPFS → mint → list → second wallet buys → buyer
   unlocks, seller is locked out → seller withdraws.
 - **Multi-network launch rehearsal passed** on Polygon Amoy and Base Sepolia through one server: mint → list → buy →

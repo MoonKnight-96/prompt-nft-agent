@@ -1,0 +1,42 @@
+# Render Blueprint for the public REHEARSAL site: the live setup (Polygon + Base, network switch)
+# running on the test networks Amoy and Base Sepolia, free plan. Use it to test phones, wallets
+# and the full buy flow before Gate 0 is cleared. Secrets (sync: false) go in the Render dashboard.
+services:
+  - type: web
+    name: vaulted-rehearsal
+    runtime: python
+    plan: free
+    buildCommand: pip install -r server/requirements.txt
+    startCommand: cd server && uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/config
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: NETWORKS            # same order as live: Polygon first
+        value: amoy,baseSepolia
+      - key: PUBLIC_RPC_URL_AMOY
+        value: https://polygon-amoy-bor-rpc.publicnode.com
+      - key: PUBLIC_RPC_URL_BASESEPOLIA
+        value: https://sepolia.base.org
+      - key: RPC_URL_AMOY        # Alchemy Amoy URL (private)
+        sync: false
+      - key: RPC_URL_BASESEPOLIA # Alchemy Base Sepolia URL (private)
+        sync: false
+      - key: MASTER_KEY          # its own key: not the demo's, not the live one
+        sync: false
+      - key: PINATA_JWT
+        sync: false
+      - key: PUBLIC_BASE_URL     # e.g. https://test.vaultedprompt.com
+        sync: false
+      - key: OPERATOR_NAME
+        sync: false
+      - key: OPERATOR_CONTACT
+        sync: false
+      - key: WALLETCONNECT_PROJECT_ID
+        sync: false
+      - key: ANTHROPIC_API_KEY   # optional; leave blank to hide AI assist
+        sync: false
+      - key: ASSIST_PER_HOUR
+        value: "3"
+      - key: ASSIST_PER_DAY
+        value: "30"

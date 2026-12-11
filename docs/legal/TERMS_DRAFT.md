@@ -1,3 +1,5 @@
+> Superseded: the US versions are now live pages, `web/terms.html` and `web/privacy.html` (served at /terms and /privacy). This India template is kept only for history.
+
 # DRAFT: Terms of Service. Template for review by a lawyer; not legal advice.
 
 _Last updated: _____________

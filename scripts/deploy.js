@@ -16,6 +16,9 @@ async function main() {
     if (process.env.CONFIRM_MAINNET !== "yes") {
       throw new Error(`Refusing to deploy to ${network.name} (real money). Re-run with CONFIRM_MAINNET=yes after the launch checklist.`);
     }
+    if (process.env.PLATFORM_FEE_BPS !== "500") {
+      throw new Error("Set PLATFORM_FEE_BPS=500 (5%, the agreed launch fee) explicitly before a mainnet deploy.");
+    }
     if (!process.env.FEE_RECIPIENT) {
       throw new Error("Set FEE_RECIPIENT in .env to the operator's wallet address before a mainnet deploy.");
     }
