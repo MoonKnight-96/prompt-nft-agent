@@ -33,7 +33,7 @@ Tick every box before running a deploy with `CONFIRM_MAINNET=yes`.
 - [x] On EACH network: mint → list → buy from a second wallet → unlock → seller locked out → withdraw (`scripts/rehearsal_testnets.py`, Dec 11)
 - [x] The same prompt can't be minted on the second network (duplicate check, Dec 11)
 - [x] `TARGETS=amoy,baseSepolia scripts/preflight_live.py`: 22/22 checks passed (Dec 11)
-- [ ] Public rehearsal site from `render.rehearsal.yaml` (free plan, `NETWORKS=amoy,baseSepolia`), e.g. test.vaultedprompt.com; the switch shows both
+- [x] Public rehearsal site from `render.rehearsal.yaml` (free plan, `NETWORKS=amoy,baseSepolia`), e.g. test.vaultedprompt.com; the switch shows both (live Dec 13: https://vaulted-rehearsal.onrender.com, both networks in the switch)
 - [ ] The same full flow done by hand in a browser wallet on the rehearsal site
 - [ ] WalletConnect QR works on a phone for both networks
 
